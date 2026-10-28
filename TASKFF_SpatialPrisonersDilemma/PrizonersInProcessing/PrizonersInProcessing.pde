@@ -1,5 +1,6 @@
-/* Model społecznego dylematu więźnia z rozmnażaniem i opcjonalnymi mutacjami */
-/* Oraz opcjonalnie z uzyciem modelu Nowaka/Latane do zmiany postaw */
+// Model społecznego dylematu więźnia z rozmnażaniem i opcjonalnymi mutacjami
+// Oraz opcjonalnie z użyciem modelu Nowaka/Latane do zmiany postaw.
+//-///////////////////////////////////////////////////////////////////////////
 
 class Agent {
     int  poglad=0;  /* 0..IlePostaw-1 */
@@ -11,9 +12,9 @@ int MaxBok = 500;
 // Jeśli jest zainicjowany na "false" to startuje formularzem. Jak na true to od razu rusza.
 boolean isRunning=false;
 
-int MaxIlePostaw = 21;
-int LastHist = 100;
-int HistSize = 9;
+int   MaxIlePostaw = 21;
+int   LastHist = 100;
+int   HistSize = 9;
 
 float MinPoziomSzumu = 0;
 float MaxPoziomSzumu = 0.15;
@@ -21,11 +22,11 @@ float MinZaludnienie = 0;
 float MaxZaludnienie = 1;
 
 /* Ogólne parametry modelu - gdy zyski ze wspolpracy male, wplyw ma decydujace znaczenie! */
-int Bok = 50;   /* Długość boku świata */
-int IlePostaw = 2; /* Liczba możliwych pogladów 2--> */
 float Zaludnienie = 0.5; /* Zaludnienie 0..1 */
-int MaxSila = 10000;/* Najwieksza sila  */
-int Rozklad = 7;   /* Stopien rozkładu "Pareto" >=0 - zero daje brak rozkladu, same MaxSila. Max: 12 */
+int   Bok = 50;          /* Długość boku świata */
+int   IlePostaw = 2;     /* Liczba możliwych strategii 2--> */
+int   MaxSila = 10000;   /* Największa siła  */
+int   Rozklad = 7;       /* Stopień rozkładu "Pareto" >=0 - zero daje brak rozkładu, po prostu wszyscy mają MaxSila. Max: 12 */
 
 /* Specyficzne parametry modelu */
 int KosztKroku = 5;
@@ -122,8 +123,9 @@ void uruchomSymulacje() {                                  assert(MaxBok>1);
   F.println("Krok\tStres\tEnergiaSr\tEnergiaMax\tLiczby wyznawców");
 }
 
+//* Wypełnianie świata. Nieżywe mają siłę = 0
 void Inicjacja(Agent[][] TenSwiat) {
-/* Wypełnianie świata. Nieżywe mają siłę = 0 */
+
    int i,j,k;
    float pomoc; 
   for(i = 1; i <= Bok; i++) {
@@ -147,23 +149,23 @@ void Inicjacja(Agent[][] TenSwiat) {
   }
 }
 
-double Przeskaluj(double v, double min, double max) { 
 /* Do wizualizacji */
+double Przeskaluj(double v, double min, double max) { 
   return (v - min) / (max - min); 
 }
 
 double Przelogarytmuj(double v, double max) { 
-/* Do wizualizacji */
   v = Math.log(v + 1); 
   return v / Math.log(max + 1); 
 }
 
+// Obraz swiata robiony kwadratami o wielkosci proporcjonalnej do logarytmu siły
 void Wizualizacja(Agent[][] TenSwiat) { 
-/* Kwadratami o wielkosci proporcjonalnej do logarytmu sily */ 
-  int i,j;    /* Przechodzenie po agentach */
-  double q,r,s,rRoz;  /* Przeliczone cechy agenta */
-  int WRoz,ri,vi;/* Rozmiar wewnętrzny i pozycjonowanie */
 
+  int    i,j;        /* Przechodzenie po agentach */
+  double q,r,s,rRoz; /* Przeliczone cechy agenta */
+  int    WRoz,ri,vi; /* Rozmiar wewnętrzny i pozycjonowanie */
+  
   rRoz = 1.0 - (double)NajmRoz / Rozmiar;
   WRoz = Rozmiar - Brzeg; /* Nie uwaględniamy szerokości obwódki (Bord), ale to specyfika ALGO */
   
@@ -186,8 +188,8 @@ void Wizualizacja(Agent[][] TenSwiat) {
   }
 }
 
+// Procedura zmiany poglądów agentów. Zawiera procedury pomocnicze skupione w formie klasy "helperowej".
 void OpcjonalnyWplywSpoleczny(Agent[][] TenSwiat) {
-/* Procedura zmiany poglądów agentów. Zawiera procedury pomocnicze. */
 
   class InnerHelper {
     
@@ -247,8 +249,9 @@ void OpcjonalnyWplywSpoleczny(Agent[][] TenSwiat) {
   }
 }
 
+//* Oblicza aktualne stresy ekonomiczne dla wszystkich agentów
 void PoliczStresy(Agent[][] Tab) {
-/* Oblicza aktualne stresy ekonomiczne dla wszystkich agentów */
+
   int i,j;
   float Wartosc;
 
@@ -300,8 +303,8 @@ void PoliczStresy(Agent[][] Tab) {
   }
 }
 
+// Procedura metabolizmu, rozmnażania i poruszania
 void ZyjIUmieraj(Agent[][] TenSwiat) {
-/* Procedura metabolizmu, rozmnażania i poruszania */
 
   class ZyjHelper {
     boolean SprobujRuchu(int kierunek, int x, int y, int[] nx, int[] ny,Agent[][] TenSwiat) {
@@ -322,7 +325,7 @@ void ZyjIUmieraj(Agent[][] TenSwiat) {
       TenSwiat[nx][ny].poglad = TenSwiat[x][y].poglad;
       TenSwiat[nx][ny].sila = TenSwiat[x][y].sila;
       TenSwiat[nx][ny].stres = TenSwiat[x][y].stres;
-      /* Parowanie sladu */
+      /* Parowanie sladu ???*/
       TenSwiat[x][y].sila = 0;
       TenSwiat[x][y].stres = 0;
       TenSwiat[x][y].poglad = IlePostaw;
@@ -369,7 +372,7 @@ void ZyjIUmieraj(Agent[][] TenSwiat) {
  }
 
  ZyjHelper zyjHelper = new ZyjHelper();
- int kierunek,i,j,k,m,n,NN;
+ int kierunek,i,j,k,NN;
  int[] nx = new int[1];
  int[] ny = new int[1];
  
@@ -574,3 +577,5 @@ void draw() {
     noLoop();
   }
 }
+
+/// @date 2026-10-28 (https://github.com/borkowsk/bookProcessingPL)

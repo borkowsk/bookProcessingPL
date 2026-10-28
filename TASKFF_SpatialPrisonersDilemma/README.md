@@ -111,7 +111,7 @@ proste strategie, migracja oraz dynamika narodzin/śmierci i energii).
 	stochastyczne strategie).
 
 
-## @date 2026 (utworzono)
+## @date 2026-10-28 (utworzono)
 ### @authors W.Borkowski & Google Gemini
 ### @see https://github.com/borkowsk/bookProcessingPL
 

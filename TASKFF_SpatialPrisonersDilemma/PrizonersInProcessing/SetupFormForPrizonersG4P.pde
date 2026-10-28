@@ -219,3 +219,5 @@ public void WyplataSpinEdit10Change(GTextField field, GEvent event) {
     WyplataSpinEdit01.setText(str(-val));
   } catch(Exception e) {}
 }
+
+/// @date 2026-10-28 (https://github.com/borkowsk/bookProcessingPL)
