@@ -1,5 +1,5 @@
 /// Świat i jego dynamika (zmiana stanu).
-/// @date 2026-06-12 (modyfikacja)
+/// @date 2026-10-28 (modyfikacja)
 //*/////////////////////////////////////////////////////////////////////////////
 
 class World
@@ -64,3 +64,5 @@ class World
 }
 
 World theWorld=null; ///< Podczas konfiguracji inicjowana jest ta pojedyncza zmienna reprezentująca świat.
+
+/// @date 2026-10-28 (https://github.com/borkowsk/bookProcessingPL)

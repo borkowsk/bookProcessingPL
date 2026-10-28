@@ -1,5 +1,5 @@
 /// Agent: jego atrybuty, losowa inicjalizacja i metody
-/// @date 2026-06-12 (modyfikacja)
+/// @date 2026-10-28 (modyfikacja)
 //*/////////////////////////////////////////////////////////////////////////////
 
 enum Dirs { UNKNOWN, N, NE, E, SE, S, SW, W, NW }; ///< wszystkie kierunki świata.
@@ -49,3 +49,5 @@ class Agent
     other.direction=newdirection;
   }
 } 
+
+/// @date 2026-10-28 (https://github.com/borkowsk/bookProcessingPL)
