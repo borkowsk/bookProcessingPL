@@ -9,4 +9,4 @@ i wyszukiwania za pomocą operatorów inspirowanych biologią, takich jak selekc
  
 Więcej informacji można znaleźć w: https://www.wikiwand.com/en/Genetic_algorithm
 
-### @date 2026-12-16 (file created)
+### @date 2026-12-15 (file created)
