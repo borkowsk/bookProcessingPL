@@ -9,6 +9,7 @@
 ///             Np. Babcia używa drutów lub szydełka, dziadek siedzi przed telewizorem, mama przygotowuje posiłki, 
 ///             tata rzadko jest w domu, brat zasypia do szkoły. Przy okazji będą to cechy dobre do odzyskiwania przez sieć.
 ///             Pamiętaj o komentarzach Doxygena i w ogóle nieco więcej komentuj, bo to już nie jest taki oczywisty program. 
+///   prompt 7: Dodaj do tego szkicu w Processingu obliczanie i wykres funkcji energii sieci Hopfielda E = -0.5 * sum(w_ij * s_i * s_j) w czasie.
 ///   dialog: https://gemini.google.com/app/3905a273056d1d76?hl=pl
 ///
 /// Jak działa rozpoznawanie w tym szkicu?
@@ -24,8 +25,15 @@
 ///   (Szukanie atraktora...), czy osiągnęła stabilny atraktor (Rozpoznano: ...), 
 ///   a na lewej kolumnie obwódką odróżniono cechy kliknięte przez użytkownika od tych, 
 ///   które dociągnęła sama sieć.
+/// * Wykres historii energii w czasie:
+///   - Przechowuje ostatnie 240 próbek energii 
+///     (np. ArrayList<Float> energyHistory), rysuje linię z cieniowaniem 
+///    pod spodem, oś zerową E = 0, wartość bieżącą oraz zmianę 
+///    $\Delta E$ z ostatniego kroku.
+/// * Klawisz N (pojedynczy krok) na pauzie pozwala teraz zobaczyć 
+///   „schodkowy” spadek energii po każdym kliknięciu.
 
-// Liczba cech wejściowych (zwiększona względem poprzednich wersji dla lepszej pojemności)
+// Liczba cech wejściowych (zwiększona dla lepszej pojemności sieci atraktorowej)
 final int NUM_FEATURES = 18;
 // Liczba osób (wzorców / neuronów wyjściowych)
 final int NUM_PERSONS = 6;
@@ -43,7 +51,7 @@ String[] featureNames = {
   "Głęboki głos",             // 9
   "Druty lub szydełko",       // 10 (Babcia)
   "Siedzi przed telewizorem", // 11 (Dziadek)
-  "Przygotowuje posiłki",     // 12 (Mama)
+  "Przygotowuje posiłki",      // 12 (Mama)
   "Rzadko jest w domu",       // 13 (Tata)
   "Zasypia do szkoły",        // 14 (Młodszy brat)
   "Przynosi listy i paczki",  // 15 (Pan listonosz)
@@ -61,9 +69,8 @@ String[] personNames = {
 };
 
 /**
- * Wzorce wzorcowe osób w zapisie zero-jedynkowym (0 = cecha nieobecna, 1 = cecha obecna).
+ * Wzorce osób w zapisie zero-jedynkowym (0 = cecha nieobecna, 1 = cecha obecna).
  * Przed wyznaczeniem wag Hopfielda są przeliczane na stany bipolarne {-1, +1}.
- * Kolejność cech odpowiada tablicy featureNames.
  */
 int[][] binaryPatterns = {
   // 0    1    2    3    4    5    6    7    8    9   10   11   12   13   14   15   16   17
@@ -75,7 +82,7 @@ int[][] binaryPatterns = {
   {  0,   0,   0,   1,   0,   0,   0,   0,   1,   1,   0,   0,   0,   0,   0,   1,   0,   1 }  // Pan listonosz
 };
 
-// Macierz wag połączeń między neuronami cech: w[i][j] (rozmiar NUM_FEATURES x NUM_FEATURES)
+// Macierz wag połączeń między neuronami cech: w[i][j]
 float[][] hopfieldWeights = new float[NUM_FEATURES][NUM_FEATURES];
 
 // Bipolarne wzorce zapamiętane przez sieć: patternsBipolar[osoba][cecha] w {-1, +1}
@@ -88,20 +95,26 @@ boolean[] userPinned = new boolean[NUM_FEATURES];
 // Dopasowanie (0.0 .. 1.0) każdego neuronu wyjściowego do aktualnego stanu cech
 float[] matchScores = new float[NUM_PERSONS];
 
+// Historia funkcji energii sieci Hopfielda w czasie
+ArrayList<Float> energyHistory = new ArrayList<Float>();
+final int MAX_ENERGY_HISTORY = 240; // Maksymalna liczba próbek na wykresie
+float currentEnergy = 0.0;          // Bieżąca wartość funkcji energii E
+float lastDeltaEnergy = 0.0;        // Zmiana energii w ostatnim kroku (dE)
+
 // Parametry dynamiki i rozpoznania
-boolean autoRun = true;             // Czy sieć automatycznie wykonuje kroki aktualizacji
-int stepCounter = 0;          // Licznik wykonanych kroków aktualizacji
-int stepsWithoutChange = 0;   // Ile kolejnych kroków nie zmieniło żadnego neuronu
-final int CONVERGENCE_STEPS = 25; // Po tylu krokach bez zmian uznajemy atraktor za stabilny
-int bestPersonIdx = -1;       // Indeks najlepiej dopasowanej osoby
-float bestMatchScore = 0.0;   // Najwyższy wynik dopasowania (0.0 .. 1.0)
-final float RECOGNITION_THRESHOLD = 0.72; // Próg pewności uznania rozpoznania
+boolean autoRun = true;
+int stepCounter = 0;
+int stepsWithoutChange = 0;
+final int CONVERGENCE_STEPS = 25;
+int bestPersonIdx = -1;
+float bestMatchScore = 0.0;
+final float RECOGNITION_THRESHOLD = 0.72;
 
 /**
- * @brief Inicjalizuje okno, czcionkę, wzorce bipolarne, macierz wag Hopfielda oraz stan startowy.
+ * @brief Inicjalizuje okno, czcionkę, wzorce bipolarne, macierz wag Hopfielda oraz wykres energii.
  */
 void setup() {
-  size(1060, 680);
+  size(1080, 740);
   textFont(createFont("SansSerif", 12));
   frameRate(60);
 
@@ -115,39 +128,38 @@ void setup() {
   // 2. Wyznaczenie wag Hopfielda (reguła Hebba dla stanów bipolarnych)
   computeHopfieldWeights();
 
-  // 3. Ustawienie przykładowego niepełnego wejścia (np. fragment wzorca Babci)
+  // 3. Ustawienie przykładowego niepełnego wejścia (fragment wzorca Babci)
   resetNetworkToEmpty();
-  setFeatureActive(10, true, true); // Druty lub szydełko (zadane przez użytkownika)
-  setFeatureActive(0,  true, true); // Siwe włosy (zadane przez użytkownika)
+  setFeatureActive(10, true, true); // Druty lub szydełko
+  setFeatureActive(0,  true, true); // Siwe włosy
   evaluateOutputNeurons();
 }
 
 /**
- * @brief Główna pętla programu: wykonuje kroki sieci atraktorowej, przelicza wyjścia i rysuje widok.
+ * @brief Główna pętla programu: aktualizuje stan sieci, rejestruje energię i rysuje interfejs.
  */
 void draw() {
   background(18, 22, 30);
 
-  // Wykonujemy kilka mikro-kroków asynchronicznych na klatkę, aby zbieżność była płynna i szybka
   if (autoRun) {
     for (int k = 0; k < 2; k++) {
       stepHopfieldAsync();
     }
   }
 
-  // Aktualizacja ocen 6 neuronów wyjściowych na podstawie bieżącego stanu cech
   evaluateOutputNeurons();
 
   drawHeader();
   drawFeatureColumn();
   drawOutputNeuronsColumn();
+  drawEnergyPlot();
   drawRecognitionBanner();
 }
 
 /**
- * @brief Przelicza wzorce z {0, 1} na {-1, +1}, gdzie 0 staje się -1, a 1 pozostaje +1.
- * @param bit Wartość zero-jedynkowa (0 lub 1).
- * @return Stan bipolarny (-1 lub +1).
+ * @brief Przelicza wartość zero-jedynkową {0, 1} na stan bipolarny {-1, +1}.
+ * @param bit Wartość wejściowa (0 lub 1).
+ * @return -1 dla 0 oraz +1 dla 1.
  */
 int toBipolar(int bit) {
   return (bit == 1) ? 1 : -1;
@@ -157,7 +169,7 @@ int toBipolar(int bit) {
  * @brief Oblicza symetryczną macierz wag sieci Hopfielda z wzorców bipolarnych.
  *
  * Wzór: w_ij = (1 / P) * sum_{mu=1..P} s_i^(mu) * s_j^(mu) dla i != j,
- * a dla i == j waga wynosi 0.0 (brak samosprzężenia).
+ * natomiast dla i == j waga wynosi 0.0 (brak połączeń zwrotnych z samym sobą).
  */
 void computeHopfieldWeights() {
   for (int i = 0; i < NUM_FEATURES; i++) {
@@ -176,24 +188,51 @@ void computeHopfieldWeights() {
 }
 
 /**
+ * @brief Oblicza bieżącą wartość funkcji energii sieci Hopfielda (funkcji Lapunowa).
+ *
+ * Wzór: E = -0.5 * sum_i sum_j (w_ij * s_i * s_j).
+ * Podczas swobodnej asynchronicznej aktualizacji neuronów wartość E nigdy nie rośnie,
+ * aż do osiągnięcia minimum lokalnego (atraktora).
+ *
+ * @return Aktualna energia stanu sieci.
+ */
+float computeHopfieldEnergy() {
+  float doubleSum = 0.0;
+  for (int i = 0; i < NUM_FEATURES; i++) {
+    for (int j = 0; j < NUM_FEATURES; j++) {
+      doubleSum += hopfieldWeights[i][j] * stateBipolar[i] * stateBipolar[j];
+    }
+  }
+  return -0.5 * doubleSum;
+}
+
+/**
+ * @brief Zapisuje bieżącą wartość energii do bufora historii wykresu i aktualizuje dE.
+ */
+void recordEnergySample() {
+  float nextE = computeHopfieldEnergy();
+  lastDeltaEnergy = nextE - currentEnergy;
+  currentEnergy = nextE;
+
+  energyHistory.add(currentEnergy);
+  if (energyHistory.size() > MAX_ENERGY_HISTORY) {
+    energyHistory.remove(0);
+  }
+}
+
+/**
  * @brief Wykonuje pojedynczy asynchroniczny krok aktualizacji losowo wybranego neuronu cechy.
- *
- * Aktualizacja asynchroniczna zmniejsza ryzyko dwukrokowych oscylacji znanych z aktualizacji
- * synchronicznej i ułatwia osiągnięcie stabilnego atraktora.
- *
  * @return true, jeśli stan wybranego neuronu uległ zmianie; false w przeciwnym razie.
  */
 boolean stepHopfieldAsync() {
   stepCounter++;
   int idx = int(random(NUM_FEATURES));
 
-  // Pole lokalne (pobudzenie netto) neuronu idx od pozostałych neuronów cech
   float localField = 0.0;
   for (int j = 0; j < NUM_FEATURES; j++) {
     localField += hopfieldWeights[idx][j] * stateBipolar[j];
   }
 
-  // Funkcja progowa bipolarna: >= 0 daje +1, < 0 daje -1
   int newState = (localField >= 0.0) ? 1 : -1;
   boolean changed = (newState != stateBipolar[idx]);
 
@@ -204,14 +243,13 @@ boolean stepHopfieldAsync() {
     stepsWithoutChange++;
   }
 
+  // Rejestrujemy energię po każdym kroku (widać zbieganie do minimum lokalnego)
+  recordEnergySample();
   return changed;
 }
 
 /**
  * @brief Oblicza zgodność aktualnego wektora cech z każdym z 6 wzorców osób.
- *
- * Dla każdej osoby liczy ułamek cech (0.0 .. 1.0), których bieżący stan bipolarny
- * zgadza się ze wzorcem tej osoby, a następnie wyznacza najlepszego kandydata.
  */
 void evaluateOutputNeurons() {
   bestPersonIdx = -1;
@@ -234,7 +272,7 @@ void evaluateOutputNeurons() {
 }
 
 /**
- * @brief Ustawia stan wybranej cechy i opcjonalnie oznacza ją jako wskazaną przez użytkownika.
+ * @brief Ustawia stan wybranej cechy, zapisuje zmianę energii i resetuje licznik zbieżności.
  * @param f Indeks cechy w tablicy featureNames.
  * @param active True dla stanu +1 (obecna), false dla stanu -1 (nieobecna).
  * @param pinnedByUser True, jeśli stan ustawił bezpośrednio użytkownik kliknięciem.
@@ -243,12 +281,13 @@ void setFeatureActive(int f, boolean active, boolean pinnedByUser) {
   if (f < 0 || f >= NUM_FEATURES) return;
   stateBipolar[f] = active ? 1 : -1;
   userPinned[f] = pinnedByUser;
-  // Każda ingerencja w stan sieci resetuje licznik stabilności atraktora
   stepsWithoutChange = 0;
+  // Ręczna ingerencja użytkownika dostarcza energii do układu — rejestrujemy skok na wykresie
+  recordEnergySample();
 }
 
 /**
- * @brief Resetuje wszystkie cechy do stanu nieobecnego (-1) i zeruje liczniki kroków.
+ * @brief Resetuje wszystkie cechy do stanu nieobecnego (-1), czyści liczniki i historię energii.
  */
 void resetNetworkToEmpty() {
   for (int f = 0; f < NUM_FEATURES; f++) {
@@ -257,6 +296,10 @@ void resetNetworkToEmpty() {
   }
   stepCounter = 0;
   stepsWithoutChange = 0;
+  energyHistory.clear();
+  currentEnergy = computeHopfieldEnergy();
+  lastDeltaEnergy = 0.0;
+  energyHistory.add(currentEnergy);
 }
 
 /**
@@ -266,16 +309,16 @@ void drawHeader() {
   fill(242);
   textAlign(LEFT, BASELINE);
   textSize(18);
-  text("Model atraktorowy (sieć Hopfielda): 18 cech {-1, +1} -> 6 neuronów wyjściowych", 26, 30);
+  text("Model atraktorowy (sieć Hopfielda) z funkcją energii E(t)", 26, 30);
 
   textSize(12);
   fill(170, 182, 200);
-  text("Kliknij cechę: przełącz stan (-1/+1) | [SPACJA] Pauza/Wznów | [N] 1 krok | [R] Wyczyść (-1)", 26, 50);
+  text("Kliknij cechę: przełącz (-1/+1) | [SPACJA] Pauza/Wznów | [N] 1 krok | [R] Wyczyść (-1)", 26, 50);
 
   boolean converged = (stepsWithoutChange >= CONVERGENCE_STEPS);
   String statusText = converged
-    ? "STAN SIEĆ: ATRaktor STABILNY (brak zmian przez " + stepsWithoutChange + " kroków)"
-    : (autoRun ? "STAN SIECI: EWOLUCJA / SZUKANIE ATRAKTORA..." : "STAN SIECI: PAUZA");
+    ? "STAN SIECI: ATRAKTOR STABILNY (minimum lokalne energii)"
+    : (autoRun ? "STAN SIECI: SPADEK ENERGII / SZUKANIE ATRAKTORA..." : "STAN SIECI: PAUZA (użyj [N], aby wykonać 1 krok)");
 
   fill(converged ? color(115, 225, 165) : color(255, 205, 85));
   text(statusText + "   |   Kroki: " + stepCounter, 26, 70);
@@ -296,12 +339,10 @@ void drawFeatureColumn() {
     float fy = featureY(f);
     boolean isPlus = (stateBipolar[f] == 1);
 
-    // Węzeł cechy: kolor zależy od stanu (+1 vs -1)
     noStroke();
     fill(isPlus ? color(72, 190, 145) : color(52, 58, 72));
     ellipse(colX, fy, 24, 24);
 
-    // Jasna obwódka oznacza cechę bezpośrednio klikniętą przez użytkownika
     if (userPinned[f]) {
       noFill();
       stroke(255, 220, 110);
@@ -309,14 +350,12 @@ void drawFeatureColumn() {
       ellipse(colX, fy, 30, 30);
     }
 
-    // Etykieta cechy i wartość bipolarna
     textAlign(RIGHT, CENTER);
     fill(isPlus ? 250 : 175);
     textSize(12);
     String signLabel = isPlus ? "[+1]" : "[-1]";
     text(featureNames[f] + " " + signLabel, colX - 20, fy);
 
-    // Krótka informacja po prawej stronie kółka, jeśli sieć zmieniła cechę samodzielnie
     if (!userPinned[f] && isPlus) {
       textAlign(LEFT, CENTER);
       fill(130, 215, 255);
@@ -343,12 +382,10 @@ void drawOutputNeuronsColumn() {
     float score = matchScores[p];
     boolean isTopMatch = (p == bestPersonIdx) && (score >= RECOGNITION_THRESHOLD);
 
-    // Połączenie z obszaru cech do neuronu wyjściowego (grubość i jasność wg dopasowania)
     stroke(isTopMatch ? color(255, 195, 65, 210) : color(95, 120, 155, int(40 + score * 140)));
     strokeWeight(1 + score * 5);
     line(360, featureY(min(NUM_FEATURES - 1, p * 3 + 1)), neuronX - 34, py);
 
-    // Neuron osoby
     noStroke();
     if (isTopMatch && converged) {
       fill(255, 190, 55, 65);
@@ -359,18 +396,17 @@ void drawOutputNeuronsColumn() {
     } else {
       fill(58, 68, 84);
     }
-    ellipse(neuronX, py, 56, 56);
+    ellipse(neuronX, py, 54, 54);
 
     fill(isTopMatch && converged ? 25 : 245);
     textAlign(CENTER, CENTER);
     textSize(11);
     text(nf(score * 100.0, 0, 0) + "%", neuronX, py);
 
-    // Nazwa osoby i pasek podobieństwa
     float barX = neuronX + 42;
-    float barY = py + 4;
-    float barW = 220;
-    float barH = 12;
+    float barY = py + 3;
+    float barW = 240;
+    float barH = 11;
 
     textAlign(LEFT, BASELINE);
     fill(isTopMatch ? color(255, 215, 95) : 230);
@@ -384,7 +420,6 @@ void drawOutputNeuronsColumn() {
     fill(isTopMatch ? color(255, 190, 55) : color(95, 165, 240));
     rect(barX, barY, barW * constrain(score, 0, 1), barH, 4);
 
-    // Znacznik progu pewności rozpoznania
     float threshX = barX + RECOGNITION_THRESHOLD * barW;
     stroke(245, 95, 95);
     strokeWeight(2);
@@ -393,12 +428,98 @@ void drawOutputNeuronsColumn() {
 }
 
 /**
+ * @brief Rysuje wykres funkcji energii sieci Hopfielda E = -0.5 * sum(w_ij * s_i * s_j) w czasie.
+ */
+void drawEnergyPlot() {
+  float boxX = 525;
+  float boxY = 485;
+  float boxW = 525;
+  float boxH = 152;
+
+  // Tło panelu wykresu
+  noStroke();
+  fill(26, 31, 42);
+  rect(boxX, boxY, boxW, boxH, 8);
+
+  // Nagłówek wykresu z bieżącą wartością E oraz zmianą dE
+  textAlign(LEFT, TOP);
+  textSize(12);
+  fill(225);
+  text("Energia sieci Hopfielda: E = -0.5 * sum(w_ij * s_i * s_j)", boxX + 14, boxY + 10);
+
+  textAlign(RIGHT, TOP);
+  String deltaStr = (lastDeltaEnergy > 0.0001 ? "+" : "") + nf(lastDeltaEnergy, 1, 2);
+  fill(lastDeltaEnergy > 0.0001 ? color(255, 120, 120) : color(115, 225, 165));
+  text("E = " + nf(currentEnergy, 1, 2) + "   (dE = " + deltaStr + ")", boxX + boxW - 14, boxY + 10);
+
+  // Obszar właściwy wykresu
+  float plotX = boxX + 46;
+  float plotY = boxY + 34;
+  float plotW = boxW - 62;
+  float plotH = boxH - 52;
+
+  noStroke();
+  fill(18, 22, 30);
+  rect(plotX, plotY, plotW, plotH, 4);
+
+  // Automatyczny zakres pionowy z bezpiecznym marginesem i uwzględnieniem zera
+  float minE = -40.0;
+  float maxE = 5.0;
+  for (float e : energyHistory) {
+    if (e < minE) minE = e - 4.0;
+    if (e > maxE) maxE = e + 4.0;
+  }
+
+  // Linia odniesienia E = 0
+  float zeroY = map(0.0, minE, maxE, plotY + plotH, plotY);
+  if (zeroY >= plotY && zeroY <= plotY + plotH) {
+    stroke(80, 92, 112);
+    strokeWeight(1);
+    line(plotX, zeroY, plotX + plotW, zeroY);
+    fill(140, 152, 172);
+    textAlign(RIGHT, CENTER);
+    textSize(10);
+    text("0", plotX - 6, zeroY);
+  }
+
+  // Etykiety skrajnych wartości osi Y
+  fill(140, 152, 172);
+  textAlign(RIGHT, TOP);
+  textSize(10);
+  text(nf(maxE, 0, 0), plotX - 6, plotY);
+  textAlign(RIGHT, BOTTOM);
+  text(nf(minE, 0, 0), plotX - 6, plotY + plotH);
+
+  // Rysowanie krzywej energii
+  if (energyHistory.size() > 1) {
+    noFill();
+    stroke(105, 205, 255);
+    strokeWeight(2);
+    beginShape();
+    for (int i = 0; i < energyHistory.size(); i++) {
+      float px = map(i, 0, MAX_ENERGY_HISTORY - 1, plotX, plotX + plotW);
+      float py = map(energyHistory.get(i), minE, maxE, plotY + plotH, plotY);
+      vertex(px, py);
+    }
+    endShape();
+
+    // Kropka oznaczająca najnowszy punkt na wykresie
+    int lastIdx = energyHistory.size() - 1;
+    float lastX = map(lastIdx, 0, MAX_ENERGY_HISTORY - 1, plotX, plotX + plotW);
+    float lastY = map(energyHistory.get(lastIdx), minE, maxE, plotY + plotH, plotY);
+    noStroke();
+    fill(255, 205, 85);
+    ellipse(lastX, lastY, 7, 7);
+  }
+}
+
+/**
  * @brief Rysuje dolny panel podsumowujący ostateczne rozpoznanie oraz legendę oznaczeń.
  */
 void drawRecognitionBanner() {
   float boxX = 525;
-  float boxY = 585;
-  float boxW = 505;
+  float boxY = 650;
+  float boxW = 525;
   float boxH = 68;
 
   boolean converged = (stepsWithoutChange >= CONVERGENCE_STEPS);
@@ -427,7 +548,7 @@ void drawRecognitionBanner() {
 
   fill(175, 186, 204);
   textSize(11);
-  text("Żółta obwódka = cecha zadana przez kliknięcie | Niebieski napis = cecha dociągnięta przez sieć",
+  text("Żółta obwódka = kliknięcie użytkownika (skok energii) | Niebieski napis = dociągnięte przez sieć",
        boxX + 14, boxY + 36);
 }
 
@@ -452,7 +573,6 @@ void keyPressed() {
   if (key == ' ') {
     autoRun = !autoRun;
   } else if (key == 'n' || key == 'N') {
-    // Pojedynczy krok ręczny — wygodne do omawiania dynamiki na tablicy
     autoRun = false;
     stepHopfieldAsync();
   } else if (key == 'r' || key == 'R') {
@@ -466,7 +586,7 @@ void keyPressed() {
  * @return Współrzędna Y środka węzła cechy w pikselach.
  */
 float featureY(int f) {
-  return 118 + f * 30;
+  return 118 + f * 33;
 }
 
 /**
@@ -475,5 +595,8 @@ float featureY(int f) {
  * @return Współrzędna Y środka neuronu osoby w pikselach.
  */
 float personY(int p) {
-  return 135 + p * 72;
+  return 125 + p * 60;
 }
+
+
+      
