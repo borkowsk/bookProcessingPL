@@ -1,144 +1,250 @@
-int numFeatures = 4;
+/// Model neuronów lokalnych ("Neurony babci")
+/// @date 2026-12-15 (ostatnia modyfikacja)
+/// @author GEMINI 
+///   prompt 1: Będziemy w Processingu robić dydaktyczny model "Neuronów Babci"
+///   prompt 2: Dobrze, tylko chciałbym mieć więcej cech i kilka wyjść. 
+///             Nie tylko babcia, ale też dziadek, tata, mama, młodszy brat, pan listonosz.
+///
+
 String[] featureNames = {
   "Siwe włosy",
   "Okulary",
   "Ciepły uśmiech",
-  "Znajomy głos"
+  "Wąsy / broda",
+  "Niski wzrost",
+  "Krawat / koszula",
+  "Kucyk / długie włosy",
+  "Plecak szkolny",
+  "Mundur i torba",
+  "Głęboki głos"
 };
-boolean[] active = {true, true, false, false};
-float[] weights = {0.35, 0.25, 0.30, 0.35};
-float threshold = 0.75;
 
-float pulse = 0.0;
+String[] personNames = {
+  "Babcia",
+  "Dziadek",
+  "Tata",
+  "Mama",
+  "Młodszy brat",
+  "Pan listonosz"
+};
+
+// Macierz wag: [osoba][cecha]
+float[][] weights = {
+  // Siwe, Okul, Uśm,  Wąsy, Niski, Kraw, DłWł, Plec, Mund, Głos
+  { 0.35, 0.25, 0.30, 0.00, 0.15, 0.00, 0.10, 0.00, 0.00, 0.00 }, // Babcia
+  { 0.35, 0.25, 0.15, 0.30, 0.00, 0.05, 0.00, 0.00, 0.00, 0.20 }, // Dziadek
+  { 0.00, 0.15, 0.15, 0.25, 0.00, 0.30, 0.00, 0.00, 0.00, 0.30 }, // Tata
+  { 0.00, 0.10, 0.25, 0.00, 0.00, 0.10, 0.35, 0.00, 0.00, 0.00 }, // Mama
+  { 0.00, 0.00, 0.20, 0.00, 0.35, 0.00, 0.00, 0.40, 0.00, 0.00 }, // Młodszy brat
+  { 0.05, 0.10, 0.15, 0.15, 0.00, 0.00, 0.00, 0.00, 0.50, 0.20 }  // Pan listonosz
+};
+
+boolean[] activeFeatures;
+float threshold = 0.70;
+boolean winnerTakesAll = false;
+int inspectedPerson = -1; // -1 = brak wyróżnienia konkretnej osoby
+float pulse = 0;
 
 void setup() {
-  size(820, 460);
-  textFont(createFont("SansSerif", 14));
+  size(980, 620);
+  textFont(createFont("SansSerif", 13));
+  activeFeatures = new boolean[featureNames.length];
+  // Przykładowy stan startowy
+  activeFeatures[0] = true; // Siwe włosy
+  activeFeatures[1] = true; // Okulary
+  activeFeatures[2] = true; // Ciepły uśmiech
 }
 
 void draw() {
-  background(22, 26, 34);
+  background(20, 24, 32);
+  pulse = (pulse + 0.03) % 1.0;
 
-  float sum = 0;
-  for (int i = 0; i < numFeatures; i++) {
-    if (active[i]) {
-      sum += weights[i];
+  int numF = featureNames.length;
+  int numP = personNames.length;
+
+  float[] sums = new float[numP];
+  int bestIdx = -1;
+  float bestVal = -1;
+
+  for (int p = 0; p < numP; p++) {
+    float s = 0;
+    for (int f = 0; f < numF; f++) {
+      if (activeFeatures[f]) {
+        s += weights[p][f];
+      }
+    }
+    sums[p] = s;
+    if (s >= threshold && s > bestVal) {
+      bestVal = s;
+      bestIdx = p;
     }
   }
 
-  boolean fired = (sum >= threshold);
-  if (fired) {
-    pulse = (pulse + 0.04) % 1.0;
-  } else {
-    pulse = 0.0;
+  // Sprawdzenie, czy mysz jest nad którąś osobą (podgląd połączeń)
+  int hoveredPerson = -1;
+  for (int p = 0; p < numP; p++) {
+    float py = personY(p);
+    if (dist(mouseX, mouseY, 720, py) <= 34) {
+      hoveredPerson = p;
+    }
   }
+  int focusP = (hoveredPerson != -1) ? hoveredPerson : inspectedPerson;
 
   // Nagłówek
-  fill(240);
-  textSize(18);
-  text("Model dydaktyczny: Neuron Babci (kodowanie lokalne)", 28, 34);
-  textSize(13);
-  fill(170, 180, 195);
-  text("Kliknij cechy po lewej, aby testować próg aktywacji | Klawisz R: reset", 28, 56);
-
-  float leftX = 140;
-  float rightX = 560;
-  float neuronY = 235;
-
-  // Połączenia synaptyczne i impuls
-  for (int i = 0; i < numFeatures; i++) {
-    float fy = featureY(i);
-    strokeWeight(active[i] ? 2 + weights[i] * 8 : 1);
-    if (active[i]) {
-      stroke(110, 210, 170);
-    } else {
-      stroke(70, 78, 92);
-    }
-    line(leftX + 22, fy, rightX - 52, neuronY);
-
-    // Wędrujący impuls przy aktywnej cesze i zadziałaniu neuronu
-    if (active[i] && fired) {
-      float px = lerp(leftX + 22, rightX - 52, pulse);
-      float py = lerp(fy, neuronY, pulse);
-      noStroke();
-      fill(255, 215, 90);
-      ellipse(px, py, 10, 10);
-    }
-
-    // Węzeł cechy
-    noStroke();
-    fill(active[i] ? color(72, 185, 145) : color(52, 58, 70));
-    ellipse(leftX, fy, 44, 44);
-
-    fill(240);
-    textAlign(RIGHT, CENTER);
-    text(featureNames[i] + " (w=" + nf(weights[i], 1, 2) + ")", leftX - 32, fy);
-  }
-
-  // Neuron Babci
-  float activationRatio = constrain(sum / threshold, 0, 1.3);
-  float radius = 96 + (fired ? sin(frameCount * 0.25) * 6 : 0);
-
-  noStroke();
-  if (fired) {
-    fill(255, 195, 65, 65);
-    ellipse(rightX, neuronY, radius + 34, radius + 34);
-    fill(255, 185, 50);
-  } else {
-    fill(65, 95, 140, map(activationRatio, 0, 1, 90, 220));
-  }
-  ellipse(rightX, neuronY, radius, radius);
-
-  fill(255);
-  textAlign(CENTER, CENTER);
-  textSize(15);
-  text("NEURON\nBABCI", rightX, neuronY - 8);
-  textSize(12);
-  text(fired ? "AKTYWNY!" : "Spoczynek", rightX, neuronY + 24);
-
-  // Pasek pobudzenia i progu
-  float barX = 450;
-  float barY = 385;
-  float barW = 240;
-  float barH = 18;
-
+  fill(242);
   textAlign(LEFT, BASELINE);
-  fill(220);
-  textSize(13);
-  text("Pobudzenie: " + nf(sum, 1, 2) + " / próg " + nf(threshold, 1, 2), barX, barY - 8);
+  textSize(18);
+  text("Wielowyjściowy model neuronów lokalnych (6 osób, 10 cech)", 28, 32);
+  textSize(12);
+  fill(165, 176, 192);
+  String modeLabel = winnerTakesAll ? "Zwycięzca bierze wszystko (WTA)" : "Niezależne progi (" + nf(threshold, 1, 2) + ")";
+  text("Kliknij cechę: wł./wył. | Kliknij lub najedź na osobę: podgląd wag | [C] Tryb: " + modeLabel + " | [R] Reset", 28, 52);
 
-  noStroke();
-  fill(45, 52, 64);
-  rect(barX, barY, barW, barH, 6);
+  float leftX = 210;
+  float rightX = 720;
 
-  fill(fired ? color(255, 190, 55) : color(95, 165, 240));
-  rect(barX, barY, min(barW, (sum / 1.3) * barW), barH, 6);
+  // Rysowanie połączeń synaptycznych
+  for (int p = 0; p < numP; p++) {
+    boolean pFired = winnerTakesAll ? (p == bestIdx) : (sums[p] >= threshold);
+    float py = personY(p);
 
-  // Linia progu
-  float threshX = barX + (threshold / 1.3) * barW;
-  stroke(245, 95, 95);
-  strokeWeight(2);
-  line(threshX, barY - 4, threshX, barY + barH + 4);
+    for (int f = 0; f < numF; f++) {
+      float w = weights[p][f];
+      if (w <= 0.01) continue; // Pomijamy zerowe wagi dla przejrzystości
+
+      // Jeśli użytkownik wybrał osobę do podglądu, przygaszamy pozostałe
+      if (focusP != -1 && focusP != p) {
+        stroke(60, 68, 82, 35);
+        strokeWeight(1);
+      } else if (activeFeatures[f]) {
+        stroke(pFired ? color(255, 195, 65, 220) : color(95, 205, 165, 180));
+        strokeWeight(1.5 + w * 9);
+      } else {
+        stroke(90, 102, 122, focusP == p ? 140 : 55);
+        strokeWeight(1 + w * 4);
+      }
+
+      float fy = featureY(f);
+      line(leftX + 18, fy, rightX - 34, py);
+
+      // Impuls dla aktywnej cechy i aktywnego neuronu
+      if (activeFeatures[f] && pFired && (focusP == -1 || focusP == p)) {
+        float ix = lerp(leftX + 18, rightX - 34, pulse);
+        float iy = lerp(fy, py, pulse);
+        noStroke();
+        fill(255, 230, 120);
+        ellipse(ix, iy, 7, 7);
+      }
+    }
+  }
+
+  // Rysowanie lewej kolumny (Cechy)
+  for (int f = 0; f < numF; f++) {
+    float fy = featureY(f);
+    noStroke();
+    fill(activeFeatures[f] ? color(72, 190, 145) : color(50, 56, 68));
+    ellipse(leftX, fy, 34, 34);
+
+    // Jeśli podglądamy konkretną osobę, pokazujemy wagę tej cechy dla niej
+    textAlign(RIGHT, CENTER);
+    fill(activeFeatures[f] ? 250 : 185);
+    textSize(13);
+    String label = featureNames[f];
+    if (focusP != -1) {
+      label += "  [" + nf(weights[focusP][f], 1, 2) + "]";
+    }
+    text(label, leftX - 24, fy);
+  }
+
+  // Rysowanie prawej kolumny (Neurony wyjściowe - Osoby)
+  for (int p = 0; p < numP; p++) {
+    float py = personY(p);
+    boolean fired = winnerTakesAll ? (p == bestIdx) : (sums[p] >= threshold);
+    float ratio = constrain(sums[p] / threshold, 0, 1.2);
+
+    noStroke();
+    if (fired) {
+      fill(255, 190, 55, 65);
+      ellipse(rightX, py, 84, 84);
+      fill(255, 185, 50);
+    } else {
+      fill(65, 95, 145, map(ratio, 0, 1, 85, 220));
+    }
+    ellipse(rightX, py, 64, 64);
+
+    // Obwódka wybranej do inspekcji osoby
+    if (focusP == p) {
+      noFill();
+      stroke(130, 210, 255);
+      strokeWeight(2);
+      ellipse(rightX, py, 72, 72);
+    }
+
+    // Etykieta osoby i pasek pobudzenia obok
+    textAlign(LEFT, CENTER);
+    fill(fired ? color(255, 215, 95) : 235);
+    textSize(14);
+    text(personNames[p], rightX + 44, py - 10);
+
+    // Mini pasek pobudzenia
+    float bx = rightX + 44;
+    float by = py + 6;
+    float bw = 130;
+    float bh = 10;
+
+    noStroke();
+    fill(42, 48, 60);
+    rect(bx, by, bw, bh, 4);
+
+    fill(fired ? color(255, 190, 55) : color(95, 165, 240));
+    rect(bx, by, min(bw, (sums[p] / 1.2) * bw), bh, 4);
+
+    // Znacznik progu
+    float tx = bx + (threshold / 1.2) * bw;
+    stroke(245, 95, 95);
+    strokeWeight(2);
+    line(tx, by - 3, tx, by + bh + 3);
+
+    noStroke();
+    fill(180);
+    textSize(11);
+    text(nf(sums[p], 1, 2), bx + bw + 8, py + 11);
+  }
 }
 
 void mousePressed() {
-  float leftX = 140;
-  for (int i = 0; i < numFeatures; i++) {
-    float fy = featureY(i);
-    if (dist(mouseX, mouseY, leftX, fy) <= 24) {
-      active[i] = !active[i];
+  // Kliknięcie w cechę
+  for (int f = 0; f < featureNames.length; f++) {
+    if (dist(mouseX, mouseY, 210, featureY(f)) <= 20) {
+      activeFeatures[f] = !activeFeatures[f];
+      return;
+    }
+  }
+  // Kliknięcie w neuron wyjściowy blokuje/odblokowuje podgląd jego wag
+  for (int p = 0; p < personNames.length; p++) {
+    if (dist(mouseX, mouseY, 720, personY(p)) <= 34) {
+      inspectedPerson = (inspectedPerson == p) ? -1 : p;
+      return;
     }
   }
 }
 
 void keyPressed() {
   if (key == 'r' || key == 'R') {
-    for (int i = 0; i < numFeatures; i++) {
-      active[i] = false;
-    }
+    for (int f = 0; f < activeFeatures.length; f++) activeFeatures[f] = false;
+  } else if (key == 'c' || key == 'C') {
+    winnerTakesAll = !winnerTakesAll;
+  } else if (key == '+' || key == '=') {
+    threshold = min(1.10, threshold + 0.05);
+  } else if (key == '-') {
+    threshold = max(0.20, threshold - 0.05);
   }
 }
 
-float featureY(int i) {
-  return 125 + i * 72;
+float featureY(int f) {
+  return 95 + f * 50;
+}
+
+float personY(int p) {
+  return 115 + p * 84;
 }

@@ -1,3 +1,9 @@
+/// Model "Neuronu babci"
+/// @date 2026-12-15 (ostatnia modyfikacja)
+/// @author GEMINI 
+///   prompt 1: Będziemy w Processingu robić dydaktyczny model "Neuronów Babci"
+///
+
 int numFeatures = 4;
 String[] featureNames = {
   "Siwe włosy",
@@ -5,6 +11,7 @@ String[] featureNames = {
   "Ciepły uśmiech",
   "Znajomy głos"
 };
+
 boolean[] active = {true, true, false, false};
 float[] weights = {0.35, 0.25, 0.30, 0.35};
 float threshold = 0.75;
