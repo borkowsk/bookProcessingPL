@@ -48,7 +48,7 @@ void draw() {
   fill(170, 180, 195);
   text("Kliknij cechy po lewej, aby testować próg aktywacji | Klawisz R: reset", 28, 56);
 
-  float leftX = 140;
+  float leftX = 200;
   float rightX = 560;
   float neuronY = 235;
 
@@ -129,7 +129,7 @@ void draw() {
 }
 
 void mousePressed() {
-  float leftX = 140;
+  float leftX = 200;
   for (int i = 0; i < numFeatures; i++) {
     float fy = featureY(i);
     if (dist(mouseX, mouseY, leftX, fy) <= 24) {
