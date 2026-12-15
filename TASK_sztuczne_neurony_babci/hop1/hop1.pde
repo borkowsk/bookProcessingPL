@@ -9,6 +9,8 @@
 ///             Np. Babcia używa drutów lub szydełka, dziadek siedzi przed telewizorem, mama przygotowuje posiłki, 
 ///             tata rzadko jest w domu, brat zasypia do szkoły. Przy okazji będą to cechy dobre do odzyskiwania przez sieć.
 ///             Pamiętaj o komentarzach Doxygena i w ogóle nieco więcej komentuj, bo to już nie jest taki oczywisty program. 
+///   dialog: https://gemini.google.com/app/3905a273056d1d76?hl=pl
+///
 /// Jak działa rozpoznawanie w tym szkicu?
 /// * Warstwa 18 cech ({-1, +1}): tworzy sieć rekurencyjną o wagach 
 ///   $w_{ij} = \frac{1}{P} \sum_{\mu=1}^{P} s_i^{(\mu)} s_j^{(\mu)}$ 
@@ -41,7 +43,7 @@ String[] featureNames = {
   "Głęboki głos",             // 9
   "Druty lub szydełko",       // 10 (Babcia)
   "Siedzi przed telewizorem", // 11 (Dziadek)
-  "Przygotowuje posiłki",      // 12 (Mama)
+  "Przygotowuje posiłki",     // 12 (Mama)
   "Rzadko jest w domu",       // 13 (Tata)
   "Zasypia do szkoły",        // 14 (Młodszy brat)
   "Przynosi listy i paczki",  // 15 (Pan listonosz)
